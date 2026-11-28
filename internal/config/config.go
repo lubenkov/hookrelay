@@ -23,6 +23,8 @@ type Config struct {
 	BreakerMinRequests        int
 	BreakerWindow             int
 	BreakerCooldown           time.Duration
+	BackoffBase               time.Duration
+	BackoffMax                time.Duration
 	ShutdownTimeout           time.Duration
 	AutoMigrate               bool
 	LogLevel                  slog.Level
@@ -43,6 +45,8 @@ func Load() (Config, error) {
 		BreakerMinRequests:        envInt("HOOKRELAY_BREAKER_MIN_REQUESTS", 10),
 		BreakerWindow:             envInt("HOOKRELAY_BREAKER_WINDOW", 20),
 		BreakerCooldown:           envDuration("HOOKRELAY_BREAKER_COOLDOWN", 30*time.Second),
+		BackoffBase:               envDuration("HOOKRELAY_BACKOFF_BASE", time.Second),
+		BackoffMax:                envDuration("HOOKRELAY_BACKOFF_MAX", 5*time.Minute),
 		ShutdownTimeout:           envDuration("HOOKRELAY_SHUTDOWN_TIMEOUT", 40*time.Second),
 		AutoMigrate:               envBool("HOOKRELAY_AUTO_MIGRATE", true),
 	}
@@ -93,6 +97,9 @@ func (c Config) Validate() error {
 	}
 	if c.BreakerCooldown <= 0 {
 		return fmt.Errorf("HOOKRELAY_BREAKER_COOLDOWN must be positive")
+	}
+	if c.BackoffBase <= 0 || c.BackoffMax < c.BackoffBase {
+		return fmt.Errorf("HOOKRELAY_BACKOFF_BASE must be positive and not exceed HOOKRELAY_BACKOFF_MAX")
 	}
 	if c.ShutdownTimeout < c.MaxDeliveryTimeout {
 		return fmt.Errorf("HOOKRELAY_SHUTDOWN_TIMEOUT must be at least HOOKRELAY_MAX_DELIVERY_TIMEOUT")
