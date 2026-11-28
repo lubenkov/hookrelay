@@ -55,7 +55,7 @@ func (s *Store) ReplayDelivery(ctx context.Context, deliveryID string) error {
 		_ = tx.Rollback(ctx)
 	}()
 	tag, err := tx.Exec(ctx, `UPDATE deliveries
-		SET status = 'pending', attempts = 0, next_attempt_at = now(), locked_until = NULL, last_error = NULL, updated_at = now()
+		SET status = 'pending', attempts = 0, next_attempt_at = now(), locked_until = NULL, lease_token = NULL, last_error = NULL, updated_at = now()
 		WHERE id = $1::uuid AND status = 'dead'`, deliveryID)
 	if err != nil {
 		return fmt.Errorf("replay delivery: %w", err)
@@ -84,7 +84,7 @@ func (s *Store) ReplayBatch(ctx context.Context, deliveryIDs []string) (int64, e
 		_ = tx.Rollback(ctx)
 	}()
 	tag, err := tx.Exec(ctx, `UPDATE deliveries
-		SET status = 'pending', attempts = 0, next_attempt_at = now(), locked_until = NULL, last_error = NULL, updated_at = now()
+		SET status = 'pending', attempts = 0, next_attempt_at = now(), locked_until = NULL, lease_token = NULL, last_error = NULL, updated_at = now()
 		WHERE id = ANY($1::uuid[]) AND status = 'dead'`, deliveryIDs)
 	if err != nil {
 		return 0, fmt.Errorf("replay batch: %w", err)
