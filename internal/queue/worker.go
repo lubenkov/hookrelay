@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/lubenkov/hookrelay/internal/delivery"
+	"github.com/lubenkov/hookrelay/internal/metrics"
 )
 
 type WorkerPoolConfig struct {
@@ -25,9 +26,10 @@ type WorkerPool struct {
 	bulkheads *delivery.Bulkheads
 	waker     *Waker
 	logger    *slog.Logger
+	metrics   *metrics.Metrics
 }
 
-func NewWorkerPool(config WorkerPoolConfig, claimer *Claimer, sender *delivery.Sender, breakers *delivery.Breakers, bulkheads *delivery.Bulkheads, waker *Waker, logger *slog.Logger) *WorkerPool {
+func NewWorkerPool(config WorkerPoolConfig, claimer *Claimer, sender *delivery.Sender, breakers *delivery.Breakers, bulkheads *delivery.Bulkheads, waker *Waker, logger *slog.Logger, metricSet *metrics.Metrics) *WorkerPool {
 	if config.Workers < 1 {
 		config.Workers = 1
 	}
@@ -42,6 +44,7 @@ func NewWorkerPool(config WorkerPoolConfig, claimer *Claimer, sender *delivery.S
 		bulkheads: bulkheads,
 		waker:     waker,
 		logger:    logger,
+		metrics:   metricSet,
 	}
 }
 
@@ -81,12 +84,12 @@ func (p *WorkerPool) worker(ctx context.Context, workerID int) {
 func (p *WorkerPool) process(job Job, logger *slog.Logger) {
 	logger = logger.With("delivery_id", job.DeliveryID, "endpoint_id", job.EndpointID, "attempt", job.Attempt)
 	if !p.bulkheads.TryAcquire(job.EndpointID) {
-		p.deferJob(job, "endpoint bulkhead saturated", logger)
+		p.deferJob(job, "bulkhead_saturated", logger)
 		return
 	}
 	defer p.bulkheads.Release(job.EndpointID)
 	if !p.breakers.Allow(job.EndpointID) {
-		p.deferJob(job, "circuit breaker open", logger)
+		p.deferJob(job, "circuit_open", logger)
 		return
 	}
 	attemptCtx, cancel := context.WithTimeout(context.Background(), job.Timeout)
@@ -115,6 +118,12 @@ func (p *WorkerPool) process(job Job, logger *slog.Logger) {
 			logger.Error("record failed delivery", "error", recordErr)
 			return
 		}
+		if p.metrics != nil {
+			p.metrics.Attempt("failure", result.Duration)
+			if dead {
+				p.metrics.Delivery("dead")
+			}
+		}
 		logger.Warn("delivery failed", "status_code", result.StatusCode, "duration", result.Duration, "dead", dead, "retry_at", nextAttempt, "error", err)
 		return
 	}
@@ -126,6 +135,10 @@ func (p *WorkerPool) process(job Job, logger *slog.Logger) {
 		logger.Error("record successful delivery", "error", recordErr)
 		return
 	}
+	if p.metrics != nil {
+		p.metrics.Attempt("success", result.Duration)
+		p.metrics.Delivery("succeeded")
+	}
 	logger.Info("delivery succeeded", "status_code", result.StatusCode, "duration", result.Duration)
 }
 
@@ -135,6 +148,10 @@ func (p *WorkerPool) deferJob(job Job, reason string, logger *slog.Logger) {
 	defer cancel()
 	if err := p.claimer.Defer(recordCtx, job, time.Now().Add(delay), reason); err != nil {
 		logger.Error("defer delivery", "reason", reason, "error", err)
+		return
+	}
+	if p.metrics != nil {
+		p.metrics.Deferred(reason)
 	}
 }
 

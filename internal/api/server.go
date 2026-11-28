@@ -17,6 +17,7 @@ import (
 type Options struct {
 	MaxBodyBytes       int64
 	MaxDeliveryTimeout time.Duration
+	MetricsHandler     http.Handler
 }
 
 type Server struct {
@@ -45,6 +46,11 @@ func New(storage *store.Store, waker *queue.Waker, logger *slog.Logger, options 
 
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
+	mux.HandleFunc("GET /healthz", s.health)
+	mux.HandleFunc("GET /readyz", s.ready)
+	if s.options.MetricsHandler != nil {
+		mux.Handle("GET /metrics", s.options.MetricsHandler)
+	}
 	mux.HandleFunc("POST /v1/endpoints", s.createEndpoint)
 	mux.HandleFunc("GET /v1/endpoints", s.listEndpoints)
 	mux.HandleFunc("GET /v1/endpoints/{id}", s.getEndpoint)
