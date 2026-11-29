@@ -132,6 +132,19 @@ func (b *Breaker) State() BreakerState {
 	return b.state
 }
 
+func (b *Breaker) excluded() bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	switch b.state {
+	case BreakerOpen:
+		return b.now().Sub(b.openedAt) < b.config.Cooldown
+	case BreakerHalfOpen:
+		return b.halfOpenInFlight
+	default:
+		return false
+	}
+}
+
 func (b *Breaker) record(failure bool) {
 	if len(b.results) < b.config.Window {
 		b.results = append(b.results, failure)
@@ -218,11 +231,14 @@ func (bs *Breakers) State(endpointID string) BreakerState {
 }
 
 func (bs *Breakers) OpenEndpoints() []string {
+	if !bs.enabled.Load() {
+		return nil
+	}
 	bs.mu.Lock()
 	defer bs.mu.Unlock()
 	open := make([]string, 0)
 	for id, breaker := range bs.items {
-		if breaker.State() == BreakerOpen {
+		if breaker.excluded() {
 			open = append(open, id)
 		}
 	}
@@ -230,11 +246,14 @@ func (bs *Breakers) OpenEndpoints() []string {
 }
 
 func (bs *Breakers) OpenCount() int {
+	if !bs.enabled.Load() {
+		return 0
+	}
 	bs.mu.Lock()
 	defer bs.mu.Unlock()
 	count := 0
 	for _, breaker := range bs.items {
-		if breaker.State() == BreakerOpen {
+		if breaker.excluded() {
 			count++
 		}
 	}

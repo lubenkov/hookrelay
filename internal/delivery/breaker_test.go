@@ -113,4 +113,24 @@ func TestBreakersIsolateEndpoints(t *testing.T) {
 	if breakers.OpenCount() != 1 {
 		t.Fatalf("unexpected open count: %d", breakers.OpenCount())
 	}
+	now = now.Add(time.Minute)
+	if open := breakers.OpenEndpoints(); len(open) != 0 {
+		t.Fatalf("endpoint must be claimable after cooldown: %v", open)
+	}
+	if breakers.OpenCount() != 0 {
+		t.Fatalf("open count must drop after cooldown: %d", breakers.OpenCount())
+	}
+	if !breakers.Allow("endpoint-a") {
+		t.Fatal("expected one probe after cooldown")
+	}
+	if open := breakers.OpenEndpoints(); len(open) != 1 || open[0] != "endpoint-a" {
+		t.Fatalf("probe in flight must exclude endpoint: %v", open)
+	}
+	if breakers.Allow("endpoint-a") {
+		t.Fatal("only one half-open probe is allowed")
+	}
+	breakers.Success("endpoint-a")
+	if open := breakers.OpenEndpoints(); len(open) != 0 {
+		t.Fatalf("successful probe must close breaker: %v", open)
+	}
 }
