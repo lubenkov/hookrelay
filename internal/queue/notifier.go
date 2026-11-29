@@ -41,7 +41,7 @@ func (n *Notifier) Run(ctx context.Context) {
 		}
 		_, err = conn.Exec(ctx, "LISTEN "+n.channel)
 		if err != nil {
-			conn.Release()
+			detachListener(conn)
 			if ctx.Err() != nil {
 				return
 			}
@@ -61,11 +61,22 @@ func (n *Notifier) Run(ctx context.Context) {
 			}
 			n.waker.Wake()
 		}
-		conn.Release()
+		detachListener(conn)
 		if ctx.Err() == nil && !sleep(ctx, n.retry) {
 			return
 		}
 	}
+}
+
+func detachListener(conn *pgxpool.Conn) {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	if _, err := conn.Exec(ctx, "UNLISTEN *"); err == nil {
+		conn.Release()
+		return
+	}
+	hijacked := conn.Hijack()
+	_ = hijacked.Close(context.Background())
 }
 
 func sleep(ctx context.Context, delay time.Duration) bool {
