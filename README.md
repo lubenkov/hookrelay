@@ -1,5 +1,7 @@
 # hookrelay
 
+[![CI](https://github.com/lubenkov/hookrelay/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/lubenkov/hookrelay/actions/workflows/ci.yml)
+
 `hookrelay` is a domain-independent webhook delivery service. A producer posts an event for a registered endpoint, and `hookrelay` delivers it with signed HTTP requests, retries, circuit breaking, and a dead-letter queue. PostgreSQL is the only stateful dependency.
 
 ## Problem
@@ -209,7 +211,7 @@ Replay resets `attempts` to zero, clears the lease, schedules the delivery immed
 | `HOOKRELAY_WORKERS` | `8` | Delivery worker goroutines. |
 | `HOOKRELAY_LEASE` | `90s` | Must exceed the maximum delivery timeout. |
 | `HOOKRELAY_POLL_INTERVAL` | `500ms` | Base fallback poll interval; jitter is applied. |
-| `HOOKRELAY_MAX_BODY_BYTES` | `1048576` | Maximum event body. |
+| `HOOKRELAY_MAX_BODY_BYTES` | `1048576` | Maximum event body; PostgreSQL enforces a 10 MiB hard cap. |
 | `HOOKRELAY_MAX_DELIVERY_TIMEOUT` | `30s` | Upper bound for per-endpoint `timeout_ms`. |
 | `HOOKRELAY_BULKHEAD_PER_ENDPOINT` | `4` | Concurrent HTTP attempts per endpoint per process. |
 | `HOOKRELAY_BREAKER_CONSECUTIVE_FAILURES` | `5` | Consecutive failures that open a breaker. |
@@ -307,3 +309,7 @@ The receiver and PostgreSQL run on the same loopback interface. The result is a 
 - Endpoint deletion is not exposed; disable an endpoint instead.
 - Redirects are intentionally not supported.
 - PostgreSQL is a single point of failure unless the deployment provides a highly available cluster.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
