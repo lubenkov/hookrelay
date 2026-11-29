@@ -69,7 +69,7 @@ func (s *Sender) Send(ctx context.Context, target Target) (Result, error) {
 	if err != nil {
 		return Result{Duration: duration}, fmt.Errorf("send request: %w", err)
 	}
-	defer response.Body.Close()
+	defer func() { _ = response.Body.Close() }()
 	body, _ := io.ReadAll(io.LimitReader(response.Body, maxResponseSnippet))
 	if response.StatusCode < http.StatusOK || response.StatusCode >= http.StatusMultipleChoices {
 		snippet := strings.TrimSpace(string(body))

@@ -293,7 +293,7 @@ func produce(apiURL, endpointID string, events, concurrency int) (time.Duration,
 					return
 				}
 				_, readErr := io.Copy(io.Discard, response.Body)
-				response.Body.Close()
+				_ = response.Body.Close()
 				if readErr != nil {
 					errs <- readErr
 					return
@@ -442,12 +442,12 @@ func startCPUProfile(path string) (func(), error) {
 		return nil, err
 	}
 	if err := pprof.StartCPUProfile(file); err != nil {
-		file.Close()
+		_ = file.Close()
 		return nil, err
 	}
 	return func() {
 		pprof.StopCPUProfile()
-		file.Close()
+		_ = file.Close()
 	}, nil
 }
 
@@ -459,6 +459,9 @@ func writeHeapProfile(path string) error {
 	if err != nil {
 		return err
 	}
-	defer file.Close()
-	return pprof.WriteHeapProfile(file)
+	if err := pprof.WriteHeapProfile(file); err != nil {
+		_ = file.Close()
+		return err
+	}
+	return file.Close()
 }

@@ -92,7 +92,7 @@ func TestHTTPClientRejectsRedirects(t *testing.T) {
 	if err != nil {
 		t.Fatalf("request failed: %v", err)
 	}
-	defer response.Body.Close()
+	defer func() { _ = response.Body.Close() }()
 	if response.StatusCode != http.StatusFound {
 		t.Fatalf("expected 302 response, got %d", response.StatusCode)
 	}
@@ -108,7 +108,7 @@ func TestSSRFDialerBlocksLoopbackAtConnect(t *testing.T) {
 	client := NewHTTPClient(dialer, 2*time.Second)
 	response, err := client.Get(server.URL)
 	if err == nil {
-		response.Body.Close()
+		_ = response.Body.Close()
 		t.Fatal("expected loopback connection to be blocked")
 	}
 	if !strings.Contains(err.Error(), "loopback") {
@@ -145,5 +145,5 @@ func TestHTTPClientDrainsResponse(t *testing.T) {
 	if err != nil {
 		t.Fatalf("request failed: %v", err)
 	}
-	response.Body.Close()
+	_ = response.Body.Close()
 }
