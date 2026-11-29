@@ -13,7 +13,10 @@ import (
 	"github.com/lubenkov/hookrelay/internal/security"
 )
 
-const maxResponseSnippet = 4096
+const (
+	maxResponseSnippet = 4096
+	maxResponseDrain   = 64 << 10
+)
 
 type Target struct {
 	DeliveryID         string
@@ -70,7 +73,7 @@ func (s *Sender) Send(ctx context.Context, target Target) (Result, error) {
 		return Result{Duration: duration}, fmt.Errorf("send request: %w", err)
 	}
 	defer func() { _ = response.Body.Close() }()
-	body, _ := io.ReadAll(io.LimitReader(response.Body, maxResponseSnippet))
+	body := readAndDrain(response.Body)
 	if response.StatusCode < http.StatusOK || response.StatusCode >= http.StatusMultipleChoices {
 		snippet := strings.TrimSpace(string(body))
 		if snippet == "" {
@@ -79,4 +82,10 @@ func (s *Sender) Send(ctx context.Context, target Target) (Result, error) {
 		return Result{StatusCode: response.StatusCode, Duration: duration}, fmt.Errorf("receiver returned HTTP %d: %s", response.StatusCode, snippet)
 	}
 	return Result{StatusCode: response.StatusCode, Duration: duration}, nil
+}
+
+func readAndDrain(body io.Reader) []byte {
+	snippet, _ := io.ReadAll(io.LimitReader(body, maxResponseSnippet))
+	_, _ = io.Copy(io.Discard, io.LimitReader(body, maxResponseDrain-maxResponseSnippet))
+	return snippet
 }

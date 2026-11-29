@@ -1,6 +1,7 @@
 package delivery
 
 import (
+	"bytes"
 	"context"
 	"io"
 	"net/http"
@@ -78,6 +79,19 @@ func TestSenderTreatsRedirectAsFailure(t *testing.T) {
 	}
 	if result.StatusCode != http.StatusFound {
 		t.Fatalf("unexpected status: %d", result.StatusCode)
+	}
+}
+
+func TestReadAndDrainLimitsBody(t *testing.T) {
+	t.Parallel()
+	data := bytes.Repeat([]byte("x"), maxResponseDrain*2)
+	reader := bytes.NewReader(data)
+	snippet := readAndDrain(reader)
+	if len(snippet) != maxResponseSnippet {
+		t.Fatalf("expected %d snippet bytes, got %d", maxResponseSnippet, len(snippet))
+	}
+	if reader.Len() != len(data)-maxResponseDrain {
+		t.Fatalf("expected %d unread bytes, got %d", len(data)-maxResponseDrain, reader.Len())
 	}
 }
 
