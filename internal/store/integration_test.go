@@ -171,6 +171,25 @@ func TestIngestionIdempotencyConflict(t *testing.T) {
 	}
 }
 
+func TestPayloadLargerThanOneMiB(t *testing.T) {
+	storage := testStore(t)
+	endpoint := createEndpoint(t, storage)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	payload := bytes.Repeat([]byte("x"), 1100*1024)
+	result, err := storage.IngestEvent(ctx, endpoint.ID, "large-event", payload, "application/json")
+	if err != nil {
+		t.Fatalf("ingest large payload: %v", err)
+	}
+	var size int
+	if err := storage.Pool.QueryRow(ctx, `SELECT octet_length(payload) FROM events WHERE id = $1::uuid`, result.EventID).Scan(&size); err != nil {
+		t.Fatalf("query payload size: %v", err)
+	}
+	if size != len(payload) {
+		t.Fatalf("expected %d bytes, got %d", len(payload), size)
+	}
+}
+
 func TestExpiredLeaseIsRecoveredByAnotherWorker(t *testing.T) {
 	storage := testStore(t)
 	endpoint := createEndpoint(t, storage)
